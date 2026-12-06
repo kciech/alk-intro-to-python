@@ -6,7 +6,7 @@ from ml_base import load_digits_table, show_digit                    # the data 
 from w03_group1_digit_reader import DigitReader                      # OUR module and OUR class
 
 st.title("✍️ Can a network read handwritten order numbers?")
-st.caption("Card 1 · Team: <first names only>")
+st.caption("Card 1 · Team: Cristina, Natalia, Agata, Darya")
 
 
 @st.cache_resource                                                   # trained ONCE per network size, not on every click
