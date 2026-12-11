@@ -1,4 +1,3 @@
-%%writefile groups_9_10/w01_group3_page.py
 """Group 3 - How long should a neural network learn?"""
 import pandas as pd
 import streamlit as st
@@ -7,7 +6,7 @@ from ml_base import load_titanic
 from w01_group3_early_stop import TrainingCurve
 
 st.title("⏱️ How long should a neural network learn?")
-st.caption("Card 3 · Team: Adrian, [first names]")
+st.caption("Card 3 · Team: Adrian, Filip, Adrda")
 
 
 @st.cache_resource                                   # trained ONCE per network size - not on every click

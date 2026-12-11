@@ -4,8 +4,9 @@ Run it on your laptop:   streamlit run app.py      (or preview() in a notebook)
 On the internet it runs on Streamlit Community Cloud, straight from the GitHub repository.
 
 You never need to edit this file. It finds the pages by itself - one folder per project:
-    groups/       classes 7+8   ->  groups/w01_groupN_page.py,       groups/w03_groupN_page.py
-    groups_9_10/  classes 9+10  ->  groups_9_10/w01_groupN_page.py,  groups_9_10/w03_groupN_page.py
+    groups/        classes 7+8    ->  groups/w01_groupN_page.py,        groups/w03_groupN_page.py
+    groups_9_10/   classes 9+10   ->  groups_9_10/w01_groupN_page.py,   groups_9_10/w03_groupN_page.py
+    groups_11_12/  classes 11+12  ->  groups_11_12/w01_groupN_page.py,  groups_11_12/w03_groupN_page.py
 Every such file becomes one page in the menu. The FIRST LINE of the page's docstring is its name in the menu.
 The groups' modules live next to their pages; every module name must be unique on the whole site.
 """
@@ -19,7 +20,8 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 CLASSES = ["w01", "w03"]                          # one menu section per student group
 # (folder, menu label, url prefix) - the newest project first. The 7+8 pages keep their old addresses (no prefix).
-PROJECTS = [("groups_9_10", "Classes 9+10", "c910_"),
+PROJECTS = [("groups_11_12", "Classes 11+12", "c1112_"),
+            ("groups_9_10", "Classes 9+10", "c910_"),
             ("groups", "Classes 7+8", "")]
 
 # the group pages import their own modules from their folder and ml_base.py from the main folder
@@ -55,6 +57,8 @@ menu = {
 }
 if (ROOT / "groups_9_10" / "example_digits_page.py").exists():
     menu["Start here"].append(st.Page("groups_9_10/example_digits_page.py", title="Example: read a digit", icon="✍️"))
+if (ROOT / "groups_11_12" / "example_fashion_page.py").exists():
+    menu["Start here"].append(st.Page("groups_11_12/example_fashion_page.py", title="Example: sort clothes photos", icon="👕"))
 
 for folder, label, prefix in PROJECTS:
     for cls in CLASSES:

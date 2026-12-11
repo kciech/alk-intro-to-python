@@ -3,3 +3,5 @@ __pycache__/
 .ipynb_checkpoints/
 my_first_page.py
 my_digit_page.py
+my_fashion_page.py
+my_cnn.npz

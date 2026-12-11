@@ -1,6 +1,6 @@
 """Group 3 (w01) - early_stop: how long should a neural network learn? A learning curve epoch by epoch on the Titanic.
 
-Authors: Adrian, <first names>
+Authors: Adrian, Filip, Arda
 """
 import numpy as np
 import pandas as pd
