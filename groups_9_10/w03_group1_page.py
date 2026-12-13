@@ -6,7 +6,7 @@ from ml_base import load_digits_table, show_digit                    # the data 
 from w03_group1_digit_reader import DigitReader                      # OUR module and OUR class
 
 st.title("✍️ Can a network read handwritten order numbers?")
-st.caption("Card 1 · Team: <first names only>")
+st.caption("Card 1 · Team: Cristina, Natalia, Agata, Darya")
 
 
 @st.cache_resource                                                   # trained ONCE per network size, not on every click
@@ -50,5 +50,5 @@ st.markdown("""
 - **Per digit is not per order:** about 97% per digit means only about 85% of 6-digit order numbers are read fully right.
 - All 1,797 images come from only **13 people**, so train and test share the same handwriting. New customers may be harder.
 - **Dirty scans:** with noise 4 the accuracy drops clearly (move the slider and watch the probabilities). Real scans are not this clean.
-- **AI:** <one concrete moment when the AI's code was wrong, e.g. it forgot to divide by 16 in predict()>
+- **AI:** Claude's first version of this page left our team line as a placeholder with angle brackets (`<Cristina, Agata, ...>`) - we caught it and wrote our first names. We did not trust its numbers either: we checked 0.973⁶ ≈ 85% by hand.
 """)

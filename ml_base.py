@@ -1,6 +1,13 @@
-"""ml_base - shared starter module of our class website (classes 7+8 and 9+10).
+"""ml_base - shared starter module of our class website (classes 7+8, 9+10 and 11+12).
 
 Every notebook and every page of the class website imports this module. It gives you:
+    load_fashion()      - 12,000 photos of clothes, 28 x 28 pixels, 10 kinds (Fashion-MNIST)   (new in 11+12)
+    FASHION_LABELS      - the names of the 10 kinds: "T-shirt/top", "Trouser", ...            (new in 11+12)
+    show_image()        - draw one 28 x 28 photo                                              (new in 11+12)
+    setup_keras()       - import Keras with a backend that works on THIS computer             (new in 11+12)
+    save_network()      - save a trained Keras network as ONE small .npz file                  (new in 11+12)
+    load_network()      - load it again - and use it WITHOUT Keras (only NumPy: the website!) (new in 11+12)
+    ImageAnalysis       - the parent class for your group's class in classes 11+12           (new in 11+12)
     load_daily()        - one row per day WITH sales: revenue + London weather (305 days)
     load_customers()    - one row per customer: what they bought Dec 2010 - Aug 2011 + did they come back?
     load_products()     - one row per product: average price, units sold, ...
@@ -184,6 +191,362 @@ def show_digit(pixels, ax=None, title=None):
     return ax
 
 
+# ---------------------------------------------------------------- new in classes 11+12: photos and Keras networks
+FASHION_LABELS = ["T-shirt/top", "Trouser", "Pullover", "Dress", "Coat",
+                  "Sandal", "Shirt", "Sneaker", "Bag", "Ankle boot"]       # label 0 = "T-shirt/top", ..., 9 = "Ankle boot"
+
+
+def load_fashion():
+    """12,000 small photos of clothes (Fashion-MNIST by Zalando Research): 28 x 28 pixels, gray, 10 kinds.
+
+    A random part of the original 70,000 photos, the same number of photos of every kind:
+    10,000 for training (1,000 per kind) + 2,000 for the test (200 per kind). The file data/fashion.npz (5 MB)
+    comes with this module - no download.
+
+    Returns:
+        X_train, X_test, y_train, y_test   (the same order as train_test_split)
+        X_... : NumPy arrays (number of photos, 28, 28), pixels 0 (black background) ... 255 (white)
+        y_... : NumPy arrays of labels 0-9 - the names are FASHION_LABELS[label]
+    """
+    import numpy as np
+
+    with np.load(DATA / "fashion.npz") as f:
+        return (f["X_train"], f["X_test"], f["y_train"].astype(int), f["y_test"].astype(int))
+
+
+def show_image(image, ax=None, title=None):
+    """Draw one gray photo, e.g. 28 x 28 pixels 0-255 (one photo of load_fashion()).
+
+    Returns the matplotlib Axes (on a page: st.pyplot(show_image(...).figure)).
+    """
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    image = np.asarray(image, dtype=float)
+    if image.ndim == 3 and image.shape[-1] == 1:       # (28, 28, 1) -> (28, 28)
+        image = image[..., 0]
+    if ax is None:
+        _, ax = plt.subplots(figsize=(2, 2))
+    ax.imshow(image, cmap="gray_r", vmin=0, vmax=255)   # gray_r: 0 = white, 255 = black (like ink on paper)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    if title is not None:
+        ax.set_title(title, fontsize=9)
+    return ax
+
+
+def setup_keras(verbose=True):
+    """Import Keras and return it - with a backend that works on THIS computer.
+
+    Keras is the "steering wheel"; the engine that really computes (the *backend*) is TensorFlow, PyTorch or JAX.
+    This function takes the first one that is installed AND starts: tensorflow -> torch -> jax.
+    (On some Windows laptops TensorFlow is installed but blocked by "Smart App Control" - then PyTorch is used.)
+    Your Keras code is the same with every backend.
+
+        keras = setup_keras()
+        from keras import layers
+    """
+    import importlib
+    import importlib.util
+
+    if "keras" not in sys.modules and not os.environ.get("KERAS_BACKEND"):
+        for backend in ["tensorflow", "torch", "jax"]:
+            if importlib.util.find_spec(backend) is None:
+                continue
+            try:
+                importlib.import_module(backend)           # installed - but does it start? (blocked DLL -> ImportError)
+            except Exception:
+                continue
+            os.environ["KERAS_BACKEND"] = backend
+            break
+        else:
+            raise RuntimeError("No backend for Keras works on this computer. Install one (in a new cell):\n"
+                               "    %pip install keras torch\n"
+                               "then restart the kernel. Not possible? Use Google Colab (see the notebook).")
+    try:
+        import keras
+    except ImportError as error:
+        raise RuntimeError("Keras is not installed. In a new cell:  %pip install keras torch  - then restart the kernel. "
+                           "Not possible? Use Google Colab (see the notebook).") from error
+    if verbose:
+        print(f"✅ keras {keras.__version__} with the {keras.backend.backend()} backend")
+    return keras
+
+
+# --- a trained Keras network as a small file, used WITHOUT Keras (the website has only NumPy)
+_SUPPORTED = ["Rescaling", "Reshape", "Flatten", "Dense", "Conv2D", "MaxPooling2D", "AveragePooling2D",
+              "GlobalAveragePooling2D", "Dropout", "Activation", "BatchNormalization"]
+
+
+def save_network(model, path, history=None, info=None):
+    """Save a trained Keras network as ONE .npz file: its layers + all learned weights (+ the learning curve).
+
+    model:   a trained keras.Sequential model with the layers Rescaling, Reshape, Flatten, Dense, Conv2D,
+             MaxPooling2D, AveragePooling2D, GlobalAveragePooling2D, Dropout, Activation, BatchNormalization
+    path:    e.g. "groups_11_12/w01_group3_cnn.npz"
+    history: what model.fit() returned (optional) - the page can draw the learning curve without training again
+    info:    a dict with anything else you want to keep (optional), e.g. {"test_accuracy": 0.86, "epochs": 5}
+
+    Load it with load_network(path) - on any computer, without Keras.
+    """
+    import json
+
+    import numpy as np
+
+    layers, arrays = [], {}
+    for i, layer in enumerate(model.layers):
+        kind = type(layer).__name__
+        if kind not in _SUPPORTED:
+            raise ValueError(f"layer {i} ({kind}) can't be saved for the website - use only {', '.join(_SUPPORTED)}")
+        config = layer.get_config()
+        if config.get("data_format", "channels_last") != "channels_last":
+            raise ValueError(f"layer {i} ({kind}): only data_format='channels_last' is supported")
+        if kind == "Conv2D" and tuple(config.get("dilation_rate", (1, 1))) != (1, 1):
+            raise ValueError(f"layer {i} (Conv2D): dilation_rate is not supported")
+        weights = layer.get_weights()
+        for j, w in enumerate(weights):
+            arrays[f"w{i}_{j}"] = np.asarray(w, dtype=np.float32)
+        keep = {k: config[k] for k in ["units", "activation", "filters", "kernel_size", "strides", "padding", "pool_size",
+                                       "target_shape", "scale", "offset"] if k in config}
+        if kind == "BatchNormalization":
+            keep = {"epsilon": config["epsilon"], "center": config["center"], "scale": config["scale"]}
+        layers.append({"kind": kind, "name": layer.name, "config": keep, "n_weights": len(weights),
+                       "params": int(sum(np.size(w) for w in weights))})
+    if history is not None and hasattr(history, "history"):        # the History object of fit() -> its dict
+        history = history.history
+    meta = {"input_shape": list(model.input_shape[1:]), "layers": layers, "name": model.name,
+            "history": {k: [float(v) for v in vals] for k, vals in (history or {}).items()},
+            "info": info or {}}
+    np.savez_compressed(path, meta=np.array(json.dumps(meta)), **arrays)
+    return Path(path)
+
+
+def load_network(path):
+    """Load a network saved with save_network() -> a NumpyNetwork (it predicts with NumPy only, no Keras needed)."""
+    return NumpyNetwork(path)
+
+
+def _activate(x, name):
+    import numpy as np
+
+    if name in (None, "linear"):
+        return x
+    if name == "relu":
+        return np.maximum(x, 0)
+    if name == "sigmoid":
+        return 1 / (1 + np.exp(-x))
+    if name == "tanh":
+        return np.tanh(x)
+    if name == "softmax":
+        e = np.exp(x - x.max(axis=-1, keepdims=True))         # minus the max: same result, no overflow
+        return e / e.sum(axis=-1, keepdims=True)
+    raise ValueError(f"activation {name!r} is not supported - use relu, sigmoid, tanh, softmax or linear")
+
+
+def _pad_same(x, kh, kw, sh, sw, value=0.0):
+    """Pad x (N, H, W, C) like Keras padding='same' (more on the bottom/right if odd)."""
+    import numpy as np
+
+    _, h, w, _ = x.shape
+    ph = max((-(-h // sh) - 1) * sh + kh - h, 0)
+    pw = max((-(-w // sw) - 1) * sw + kw - w, 0)
+    return np.pad(x, ((0, 0), (ph // 2, ph - ph // 2), (pw // 2, pw - pw // 2), (0, 0)), constant_values=value)
+
+
+def _windows(x, kh, kw, sh, sw):
+    """All kh x kw windows of x (N, H, W, C), every sh-th / sw-th: shape (N, H_out, W_out, C, kh, kw)."""
+    from numpy.lib.stride_tricks import sliding_window_view
+
+    return sliding_window_view(x, (kh, kw), axis=(1, 2))[:, ::sh, ::sw]
+
+
+class NumpyNetwork:
+    """A trained Keras network loaded from a .npz file (save_network) - it computes its answers with NumPy only.
+
+    That's all a trained network is: numbers (weights) + a recipe (the layers). Multiply, add, ReLU, ... -
+    no TensorFlow / PyTorch needed, so it runs on the free website server.
+
+        net = load_network("groups_11_12/example_cnn.npz")
+        net.predict_proba(X_test[:5])   # (5, 10): the probability of every kind, for 5 photos
+        net.predict(X_test[:5])         # (5,): the kind with the highest probability
+        net.predict_proba(X_test[0])    # ONE photo (28, 28) is fine too -> (1, 10)
+        net.summary()                   # a table of the layers
+        net.history                     # the learning curve saved with it ({} if none): {"loss": [...], "val_accuracy": [...], ...}
+        net.info                        # the extra information saved with it (dict)
+    """
+
+    def __init__(self, path):
+        import json
+
+        import numpy as np
+
+        self.path = Path(path)
+        with np.load(self.path) as f:
+            meta = json.loads(str(f["meta"]))
+            self._weights = [[f[f"w{i}_{j}"] for j in range(layer["n_weights"])] for i, layer in enumerate(meta["layers"])]
+        self.layers = meta["layers"]
+        self.input_shape = tuple(meta["input_shape"])
+        self.name = meta.get("name", self.path.stem)
+        self.history = meta.get("history", {})
+        self.info = meta.get("info", {})
+        self.n_params = sum(layer["params"] for layer in self.layers)
+        self.file_kb = round(self.path.stat().st_size / 1024)
+
+    def __repr__(self):
+        return f"NumpyNetwork({self.path.name}: {len(self.layers)} layers, {self.n_params:,} weights)"
+
+    def _prepare(self, images):
+        import numpy as np
+
+        x = np.asarray(images, dtype=np.float32)
+        if x.shape == self.input_shape:                      # ONE photo -> a batch with one photo
+            x = x[np.newaxis]
+        if x.shape[1:] != self.input_shape:
+            raise ValueError(f"this network expects photos of shape {self.input_shape} (or a batch: (n, "
+                             f"{', '.join(map(str, self.input_shape))})), got {np.asarray(images).shape}")
+        return x
+
+    def _layer(self, i, x):
+        import numpy as np
+
+        layer, w = self.layers[i], self._weights[i]
+        kind, cfg = layer["kind"], layer["config"]
+        if kind == "Rescaling":
+            return x * cfg["scale"] + cfg.get("offset", 0.0)
+        if kind == "Reshape":
+            return x.reshape(len(x), *cfg["target_shape"])
+        if kind == "Flatten":
+            return x.reshape(len(x), -1)
+        if kind in ("Dropout",):                               # only active while training
+            return x
+        if kind == "Activation":
+            return _activate(x, cfg["activation"])
+        if kind == "Dense":
+            out = x @ w[0]
+            if len(w) > 1:
+                out = out + w[1]
+            return _activate(out, cfg.get("activation"))
+        if kind == "Conv2D":
+            kh, kw = cfg["kernel_size"]
+            sh, sw = cfg["strides"]
+            if cfg["padding"] == "same":
+                x = _pad_same(x, kh, kw, sh, sw)
+            win = _windows(x, kh, kw, sh, sw)                  # (N, Ho, Wo, C, kh, kw)
+            n, ho, wo, c = win.shape[:4]
+            cols = win.transpose(0, 1, 2, 4, 5, 3).reshape(n * ho * wo, kh * kw * c)   # one row per window
+            out = (cols @ w[0].reshape(kh * kw * c, -1)).reshape(n, ho, wo, -1)        # kernel: (kh, kw, C, filters)
+            if len(w) > 1:
+                out = out + w[1]
+            return _activate(out, cfg.get("activation"))
+        if kind in ("MaxPooling2D", "AveragePooling2D"):
+            ph, pw = cfg["pool_size"]
+            sh, sw = cfg.get("strides") or (ph, pw)
+            if cfg["padding"] == "same":
+                x = _pad_same(x, ph, pw, sh, sw, value=-np.inf if kind == "MaxPooling2D" else 0.0)
+            win = _windows(x, ph, pw, sh, sw)
+            return win.max(axis=(-2, -1)) if kind == "MaxPooling2D" else win.mean(axis=(-2, -1))
+        if kind == "GlobalAveragePooling2D":
+            return x.mean(axis=(1, 2))
+        if kind == "BatchNormalization":
+            gamma_beta = list(w[:-2])
+            mean, var = w[-2], w[-1]
+            out = (x - mean) / np.sqrt(var + cfg["epsilon"])
+            if cfg["scale"]:
+                out = out * gamma_beta.pop(0)
+            if cfg["center"]:
+                out = out + gamma_beta.pop(0)
+            return out
+        raise ValueError(f"layer kind {kind} is not supported")
+
+    def layer_output(self, images, layer):
+        """What layer number `layer` (0 = the first) outputs for the photos - e.g. the feature maps of a Conv2D layer."""
+        import numpy as np
+
+        x = self._prepare(images)
+        outputs = []
+        for start in range(0, len(x), 256):                    # 256 photos at a time - saves memory
+            batch = x[start:start + 256]
+            for i in range(layer + 1):
+                batch = self._layer(i, batch)
+            outputs.append(batch)
+        return np.concatenate(outputs)
+
+    def predict_proba(self, images):
+        """The output of the last layer: for a classifier one row per photo, one probability per kind (they add up to 1)."""
+        return self.layer_output(images, len(self.layers) - 1)
+
+    def predict(self, images):
+        """The kind (label 0-9) with the highest probability, for every photo - a NumPy array of ints."""
+        return self.predict_proba(images).argmax(axis=1)
+
+    def weights(self, layer):
+        """The learned weights of layer number `layer`: a list of arrays (Conv2D: [kernels (kh, kw, C, filters), biases])."""
+        return [w.copy() for w in self._weights[layer]]
+
+    def summary(self):
+        """A table of the layers: kind, settings, number of weights."""
+        rows = [{"kind": layer["kind"], "settings": ", ".join(f"{k}={v}" for k, v in layer["config"].items()),
+                 "weights": layer["params"]} for layer in self.layers]
+        return pd.DataFrame(rows).rename_axis("layer")          # layer 0 = the first layer
+
+
+# ---------------------------------------------------------------- the parent class for classes 11+12
+class ImageAnalysis:
+    """Parent class for every group's analysis of PHOTOS in classes 11+12 (works like scikit-learn: create -> fit -> use).
+
+    Your class inherits from it:
+
+        class ClothesSorter(ImageAnalysis):
+            def __init__(self, images, labels, network):
+                super().__init__(images, labels)       # FIRST: the checks below + self.images, self.labels
+                self.network = self.check_network(network)
+            def fit(self):
+                ...                                    # compute something with self.network on self.images
+                self.results_ = ...
+                return self
+
+    What you get for free:
+        self.images      - a COPY of the photos (NumPy array: number of photos x 28 x 28, pixels 0-255)
+        self.labels      - a COPY of the right answers (NumPy array of ints 0-9)
+        self.results_    - None until fit() stores something there
+        check_fitted()   - raises RuntimeError if fit() was not called yet
+        check_network(n) - raises TypeError if n is not a network from load_network(); returns n
+        print(obj)       - shows e.g. ClothesSorter(2000 photos, fitted)
+    """
+
+    def __init__(self, images, labels):
+        import numpy as np
+
+        if not isinstance(images, np.ndarray):
+            raise TypeError("images must be a NumPy array, e.g. X_test from load_fashion()")
+        if images.ndim != 3:
+            raise ValueError(f"images must have the shape (number of photos, height, width), got {images.shape} - "
+                             "ONE photo? -> images[np.newaxis] or X_test[[5]]")
+        labels = np.asarray(labels)
+        if labels.shape != (len(images),):
+            raise ValueError(f"labels must have one label per photo: {len(images)} photos, labels {labels.shape}")
+        self.images = images.copy()
+        self.labels = labels.astype(int)
+        self.results_ = None
+
+    def fit(self):
+        raise NotImplementedError("every group writes its own fit() method")
+
+    def check_fitted(self):
+        if self.results_ is None:
+            raise RuntimeError(f"call .fit() first - {type(self).__name__} is not fitted yet")
+
+    @staticmethod
+    def check_network(network):
+        if not hasattr(network, "predict_proba"):
+            raise TypeError("network must be a network from load_network(...) (it needs .predict_proba)")
+        return network
+
+    def __repr__(self):
+        status = "fitted" if self.results_ is not None else "not fitted"
+        return f"{type(self).__name__}({len(self.images)} photos, {status})"
+
+
 # ---------------------------------------------------------------- the parent class
 class Analysis:
     """Parent class for every group's analysis (works like scikit-learn: create -> fit -> use).
@@ -260,6 +623,10 @@ def preview(page="app.py", port=8501):
     path = ROOT / page
     if not path.exists():
         raise FileNotFoundError(f"{path} does not exist - did you run the %%writefile cell?")
+    wanted = port
+    port = _free_port(port)        # e.g. the main notebook's preview still runs on 8501 -> this one gets 8502
+    if port != wanted:
+        print(f"(port {wanted} is busy - another preview still running, e.g. in your other notebook - using {port})")
     command = [sys.executable, "-m", "streamlit", "run", str(path),
                "--server.port", str(port),
                "--server.headless", "true",               # don't ask for an e-mail, don't wait for input
@@ -272,6 +639,16 @@ def preview(page="app.py", port=8501):
     if not os.environ.get("ML_BASE_NO_BROWSER"):           # (set only when notebooks are tested automatically)
         webbrowser.open(url)
     print(f"✅ {page} is running at {url}  (stop it with stop_preview())")
+
+
+def _free_port(port, tries=20):
+    """The first port from `port` on that nobody is listening on."""
+    import socket
+    for p in range(port, port + tries):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", p)) != 0:      # nothing answers -> free
+                return p
+    raise RuntimeError(f"ports {port}-{port + tries - 1} are all busy - restart VS Code (old previews are still running)")
 
 
 def stop_preview(quiet=False):
